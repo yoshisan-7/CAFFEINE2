@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>カフェイン摂取量モニター（おうち版）</title>
+  <style>
+    body { font-family: sans-serif; max-width: 400px; margin: 20px auto; padding: 20px; position: relative; z-index: 1; background-color: #fcfcfc; }
+    
+    .user-section { margin-bottom: 20px; position: relative; z-index: 2; }
+    .user-select { display: block; width: 100%; padding: 12px; font-size: 1.1em; border: 1px solid #ccc; border-radius: 5px; background-color: #fff; cursor: pointer; }
+    
+    .status-card { text-align: center; padding: 20px; background-color: #f0f8ff; border-radius: 10px; margin-bottom: 20px; border: 1px solid #e0f0ff; }
+    .amount { font-size: 2.5em; font-weight: bold; color: #333; }
+    .limit { color: #666; font-size: 0.9em; margin-top: 5px; }
+    
+    /* --- 【新デザイン】CSSだけで作るカスタムグラフのスタイル --- */
+    .chart-section { margin-top: 30px; border-top: 2px solid #eee; padding-top: 20px; }
+    .custom-chart-container { background-color: #f9f9f9; border-radius: 8px; border: 1px solid #eee; padding: 20px 10px 10px 10px; margin-top: 10px; }
+    
+    .chart-main { position: relative; height: 130px; border-bottom: 2px solid #ccc; margin-bottom: 25px; }
+    
+    /* 目安上限線 (400mg) */
+    .limit-line { position: absolute; bottom: calc((400 / 600) * 100%); left: 0; width: 100%; border-top: 1px dashed #f44336; z-index: 2; }
+    .limit-line-value { position: absolute; bottom: calc((400 / 600) * 100% + 2px); right: 2px; font-size: 9px; color: #f44336; font-weight: bold; z-index: 3; }
+    
+    /* 棒の並び */
+    .chart-bars { display: flex; justify-content: space-around; align-items: flex-end; width: 100%; height: 100%; position: relative; z-index: 1; }
+    .bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; width: 35px; position: relative; }
+    
+    .bar-value { font-size: 9px; color: #555; margin-bottom: 2px; font-weight: bold; }
+    .bar-fill { width: 16px; background-color: #4CAF50; border-radius: 3px 3px 0 0; transition: height 0.4s ease-out; height: 0%; }
+    .bar-fill.over-limit { background-color: #f44336; } /* 上限超えは赤色に */
+    
+    .bar-label { font-size: 10px; color: #666; position: absolute; bottom: -22px; white-space: nowrap; text-align: center; }
+    /* --------------------------------------------------------- */
+    
+    .btn-group { position: relative; z-index: 10; margin-top: 20px; }
+    button.add-btn { display: block; width: 100%; padding: 15px; margin: 10px 0; font-size: 1.1em; cursor: pointer; border: none; border-radius: 5px; background-color: #4CAF50; color: white; position: relative; transition: background 0.2s; }
+    button.add-btn:hover { background-color: #45a049; }
+    button.add-btn:active { transform: scale(0.98); }
+    
+    .history-section { margin-top: 30px; border-top: 2px solid #eee; padding-top: 20px; }
+    .history-list { list-style: none; padding: 0; margin: 0; }
+    .history-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #ddd; }
+    .history-time { color: #888; font-size: 0.85em; margin-right: 10px; }
+    .history-label { flex-grow: 1; font-weight: 500; }
+    .history-amount { font-weight: bold; color: #e91e63; margin-right: 15px; }
+    .delete-btn { background-color: #f44336; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8em; }
+    .delete-btn:hover { background-color: #da190b; }
+    .empty-msg { color: #999; text-align: center; margin-top: 20px; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+
+  <div class="user-section">
+    <label for="user-select" style="font-weight: bold; display: block; margin-bottom: 5px;">利用中のユーザー：</label>
+    <select id="user-select" class="user-select">
+      <option value="user1">ユーザー YOSHI</option>
+      <option value="user2">ユーザー KIWA</option>
+      <option value="user3">ユーザー SHIDZU</option>
+      <option value="user4">ユーザー HARU </option>
+      <option value="user5">ユーザー NEKO'S</option>
+    </select>
+  </div>
+
+  <div class="status-card">
+    <h2>今日の摂取量</h2>
+    <div class="amount"><span id="total-caffeine">0</span> mg</div>
+    <div class="limit">目安上限: 400 mg/日</div>
+  </div>
+
+  <div class="chart-section">
+    <h3>一週間の摂取量推移</h3>
+    <div class="custom-chart-container">
+      <div class="chart-main">
+        <div class="limit-line-value">400mg</div>
+        <div class="limit-line"></div>
+        <div id="chart-bars" class="chart-bars"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-group">
+    <button id="btn-coffee" class="add-btn">☕ コーヒー1杯 (約100mg)</button>
+    <button id="btn-tea" class="add-btn">🍵 緑茶/紅茶1杯 (約50mg)</button>
+    <button id="btn-energy" class="add-btn">⚡ エナジードリンク (約150mg)</button>
+  </div>
+
+  <div class="history-section">
+    <h3>今日の履歴</h3>
+    <ul id="history-list" class="history-list"></ul>
+  </div>
+
+  <script>
+    const memoryStorage = {};
+
+    function safeSetItem(key, value) {
+      try { localStorage.setItem(key, value); } catch (e) { memoryStorage[key] = value; }
+    }
+
+    function safeGetItem(key) {
+      try { return localStorage.getItem(key) || memoryStorage[key] || null; } catch (e) { return memoryStorage[key] || null; }
+    }
+
+    function getTodayStr() {
+      const today = new Date();
+      return today.toISOString().split('T')[0];
+    }
+
+    function getDateDaysAgo(days) {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return date.toISOString().split('T')[0];
+    }
+
+    function getTimeStr() {
+      const now = new Date();
+      return now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+    }
+
+    function getCurrentUserId() {
+      return document.getElementById('user-select').value;
+    }
+
+    function loadData() {
+      const today = getTodayStr();
+      const userId = getCurrentUserId();
+      const todayStorageKey = `caffeineToday_${userId}`;
+      const weeklyLogKey = `caffeineWeeklyLog_${userId}`;
+      
+      let data = null;
+      const rawTodayData = safeGetItem(todayStorageKey);
+      
+      if (rawTodayData) {
+        try { data = JSON.parse(rawTodayData); } catch (e) { data = null; }
+      }
+      
+      if (!data || data.date !== today || !Array.isArray(data.entries)) {
+        if (data && data.date && data.date !== today) {
+          let yesterdayTotal = 0;
+          data.entries.forEach(entry => yesterdayTotal += entry.amount);
+          
+          let weeklyLog = {};
+          try { weeklyLog = JSON.parse(safeGetItem(weeklyLogKey)) || {}; } catch (e) { weeklyLog = {}; }
+          
+          weeklyLog[data.date] = yesterdayTotal;
+          
+          const keptLog = {};
+          for (let i = 0; i < 10; i++) {
+            const dateStr = getDateDaysAgo(i);
+            if (weeklyLog[dateStr] !== undefined) { keptLog[dateStr] = weeklyLog[dateStr]; }
+          }
+          safeSetItem(weeklyLogKey, JSON.stringify(keptLog));
+        }
+        
+        data = { date: today, entries: [] };
+        saveData(data);
+      }
+      return data;
+    }
+
+    function saveData(data) {
+      const userId = getCurrentUserId();
+      const todayStorageKey = `caffeineToday_${userId}`;
+      safeSetItem(todayStorageKey, JSON.stringify(data));
+    }
+
+    // --- 【修正・自作】HTMLとCSSだけで棒グラフを描画する関数 ---
+    function updateChart() {
+      const userId = getCurrentUserId();
+      const weeklyLogKey = `caffeineWeeklyLog_${userId}`;
+      const barsContainer = document.getElementById('chart-bars');
+      
+      const todayData = loadData();
+      let todayTotal = 0;
+      todayData.entries.forEach(entry => todayTotal += entry.amount);
+      
+      let weeklyLog = {};
+      try { weeklyLog = JSON.parse(safeGetItem(weeklyLogKey)) || {}; } catch (e) { weeklyLog = {}; }
+      
+      const daysData = [];
+      for (let i = 6; i >= 1; i--) {
+        const dateStr = getDateDaysAgo(i);
+        daysData.push({
+          label: dateStr.substring(5).replace('-', '/'),
+          amount: weeklyLog[dateStr] || 0
+        });
+      }
+      daysData.push({ label: '今日', amount: todayTotal });
+      
+      barsContainer.innerHTML = '';
+      const maxCaffeine = 600; // グラフの最大上限を600mgに設定
+      
+      daysData.forEach(day => {
+        let heightPercent = (day.amount / maxCaffeine) * 100;
+        if (heightPercent > 100) heightPercent = 100;
+        
+        const col = document.createElement('div');
+        col.className = 'bar-col';
+        
+        const overClass = day.amount > 400 ? ' over-limit' : '';
+        
+        col.innerHTML = `
+          <div class="bar-value">${day.amount > 0 ? day.amount : '0'}</div>
+          <div class="bar-fill${overClass}" style="height: ${heightPercent}%;"></div>
+          <div class="bar-label">${day.label}</div>
+        `;
+        barsContainer.appendChild(col);
+      });
+    }
+
+    function updateDisplay() {
+      const data = loadData();
+      const historyList = document.getElementById('history-list');
+      
+      let total = 0;
+      data.entries.forEach(entry => { total += entry.amount; });
+      document.getElementById('total-caffeine').textContent = total;
+
+      historyList.innerHTML = '';
+      
+      if (data.entries.length === 0) {
+        historyList.innerHTML = '<li class="empty-msg">まだ記録がありません</li>';
+        updateChart(); 
+        return;
+      }
+
+      [...data.entries].reverse().forEach(entry => {
+        const li = document.createElement('li');
+        li.className = 'history-item';
+        li.innerHTML = `
+          <span class="history-time">${entry.time}</span>
+          <span class="history-label">${entry.label}</span>
+          <span class="history-amount">${entry.amount}mg</span>
+          <button class="delete-btn" data-id="${entry.id}">削除</button>
+        `;
+        historyList.appendChild(li);
+      });
+
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          removeEntry(parseInt(this.getAttribute('data-id')));
+        });
+      });
+      
+      updateChart();
+    }
+
+    function addCaffeine(label, amount) {
+      const data = loadData();
+      data.entries.push({
+        id: Date.now(),
+        time: getTimeStr(),
+        label: label,
+        amount: amount
+      });
+      saveData(data);
+      updateDisplay();
+
+      let total = 0;
+      data.entries.forEach(e => total += e.amount);
+      if (total > 400) {
+        const selectEl = document.getElementById('user-select');
+        const userName = selectEl.options[selectEl.selectedIndex].text;
+        setTimeout(() => {
+          alert(`${userName}さんの摂取量が目安の上限(400mg)を超えました。`);
+        }, 100);
+      }
+    }
+
+    function removeEntry(id) {
+      if (confirm("この記録を削除しますか？")) {
+        const data = loadData();
+        data.entries = data.entries.filter(entry => entry.id !== id);
+        saveData(data);
+        updateDisplay();
+      }
+    }
+
+    window.onload = function() {
+      document.getElementById('user-select').addEventListener('change', updateDisplay);
+
+      document.getElementById('btn-coffee').addEventListener('click', function(e) { e.preventDefault(); addCaffeine('コーヒー', 100); });
+      document.getElementById('btn-tea').addEventListener('click', function(e) { e.preventDefault(); addCaffeine('緑茶/紅茶', 50); });
+      document.getElementById('btn-energy').addEventListener('click', function(e) { e.preventDefault(); addCaffeine('エナジードリンク', 150); });
+
+      updateDisplay();
+    };
+  </script>
+</body>
+</html>
